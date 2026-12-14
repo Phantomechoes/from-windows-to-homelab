@@ -5,6 +5,8 @@
 
 返回 [项目首页](../README.md)。上一篇：[校园网](04-campus-network.md)。
 
+> **2026-12-14 更新**　下面保留装机时走通 Tailscale 的过程。若能访问普通网站却出现 `Out of sync`，请看[热点对照和香港跳板实测](22-campus-tailscale-and-reverse-ssh.md)。原别名 `xin-server` 没有改，新入口是 `xin-via-hk`。
+
 互联网已经从 Ubuntu 这一侧打通。Mac 也在校园 Wi-Fi 里。下一步看起来只是 SSH。这一步没有走通，Tailscale 是在这次失败之后才装的。
 
 ## SSH 服务本身是好的

@@ -4,15 +4,19 @@
 
 一台 2021 年的旧笔记本，如何从混乱的 Windows 开发环境，变成可以通过 Mac 随时远程管理的 Ubuntu 服务器。
 
-[![Phase 5](https://img.shields.io/badge/phase-5_remote_development-2f6f4e)](ROADMAP.md)
+[![Phase 6](https://img.shields.io/badge/phase-6_cross_network_SSH-2f6f4e)](ROADMAP.md)
 [![Docker Hub](https://img.shields.io/badge/Docker_Hub_direct-still_blocked-8a5a00)](docs/11-docker-registry-troubleshooting.md)
 [![Public ECR](https://img.shields.io/badge/AWS_Public_ECR-pull_verified-2f6f4e)](docs/17-registry-access-strategy.md)
 [![Ubuntu Server](https://img.shields.io/badge/Ubuntu_Server-26.04.1_LTS-E95420)](docs/02-ubuntu-installation.md)
-[![Access](https://img.shields.io/badge/access-Tailscale_%2B_SSH-111111)](docs/05-remote-access.md)
+[![Access](https://img.shields.io/badge/access-SSH_ProxyJump-111111)](docs/22-campus-tailscale-and-reverse-ssh.md)
+
+**2026-12-14 · [两台电脑都能上网，为什么 SSH 还是超时？](docs/22-campus-tailscale-and-reverse-ssh.md)**
+
+这次 Mac 和小新都能访问普通网站，Tailscale 却同时失去同步。换到手机热点后，局域网 SSH 和 Tailscale 都通了。但我带走手机，小新怎么办？我把已有的香港服务器用作跳板，让小新主动维持一条反向隧道。最终验收时，Mac 在热点上，小新在校园网里，`ssh xin-via-hk` 登录成功。末尾还记录了为什么终端已经能登录，Codex 却还连不上。
 
 记录从 2026 年 10 月 20 日的 Phase 1 开始。Phase 1 把这台坏屏笔记本收成可以用 SSH 管理的 Ubuntu Server。Phase 2 已经装上 Docker，并在 Mac 浏览器里打开了服务器上的第一张网页。Docker Hub 直连仍然不行。服务器后来可以从 AWS Public ECR 自己拉取 AMD64 镜像。
 
-2026-10-28 补记 Phase 3–5：服务器开始承载多服务工作负载，运行监控、采样与备份；经历过失联和一次主机重启后的恢复；Mac 上的开发入口从 Cursor 延伸到了 Codex。新增经历按补充的操作记录整理，本次文档维护没有连接服务器复测。缺少原始输出的细节在各篇中标为待核实。
+2026-10-28 补记 Phase 3–5：服务器开始承载多服务工作负载，运行监控、采样与备份；经历过失联和一次主机重启后的恢复；Mac 上的开发入口从 Cursor 延伸到了 Codex。这些经历按当时补充的操作记录整理，10 月 28 日的文档维护没有连接服务器复测。缺少原始输出的细节在各篇中标为待核实。
 
 ---
 
@@ -30,7 +34,7 @@ Docker 还在下一章。这一章把地基打完。
 
 ## 这个仓库是做什么的
 
-把一台几乎不再使用 Windows 的旧笔记本，装成一台可以用 Mac 远程管理的 Ubuntu Server，并把已经发生的步骤、报错和取舍记下来，供以后的自己和遇到类似情况的人查阅。Phase 1 停在 Docker 之前，Phase 2 记录引擎、离线镜像和第一个网页；Phase 3–5 另起文章，记录持续工作负载、故障恢复和远程开发。
+把一台几乎不再使用 Windows 的旧笔记本，装成一台可以用 Mac 远程管理的 Ubuntu Server，并把已经发生的步骤、报错和取舍记下来，供以后的自己和遇到类似情况的人查阅。Phase 1 停在 Docker 之前，Phase 2 记录引擎、离线镜像和第一个网页；Phase 3–5 另起文章，记录持续工作负载、故障恢复和远程开发。Phase 6 记录校园网环境里的跨网 SSH 和 Codex 连接恢复。
 
 文档同时是三种东西：一段迁移故事，一份可以对照命令的 Linux 记录，以及一个还会继续更新的工程仓库。没有发生过的操作不会写成已经完成。
 
@@ -66,7 +70,7 @@ WSL2 适合“我正在用 Windows，同时需要 Linux”。这台小新的新�
 | 其他 | 写代码、编辑、发起 SSH | 4GB 显存；无线网卡 MediaTek MT7921 |
 | 迁移后的系统 | macOS | Ubuntu Server 26.04.1 LTS，amd64 |
 | 主机名 / 用户 | SSH 客户端 | 主机名 `xin-server`，用户 `dev` |
-| 怎么找到对方 | Tailscale，配置别名 `xin-server` | 校园 Wi-Fi `wlo1`，再加上 Tailscale |
+| 怎么找到对方 | `xin-via-hk` 经香港跳板，`xin-server` 仍走 Tailscale | 校园 Wi-Fi `wlo1`，主动连接跳板机，保留 Tailscale |
 
 Mac 继续负责开发和编辑。小新不再负责桌面，改负责一直在线。
 
@@ -84,7 +88,7 @@ flowchart LR
   end
 ```
 
-迁移后，Mac 不走校园网内网去找小新的局域网地址。两边各自上网，再在 Tailscale 里相遇。SSH 的权限仍由 Ubuntu 上的 `sshd` 决定。
+Phase 1 迁移后，Mac 不走校园网内网去找小新的局域网地址。两边各自上网，再在 Tailscale 里相遇。SSH 的权限仍由 Ubuntu 上的 `sshd` 决定。
 
 ```mermaid
 flowchart LR
@@ -110,7 +114,7 @@ flowchart TD
 
 图里的 Docker 节点是下一阶段。Phase 1 结束时，它还没有安装。这三张图保持当时的样子。Docker 跑起来之后的路径在下面的 Phase 2。
 
-后续阶段补成了下面这条路径。Mac 负责编辑和控制，Ubuntu 承载 Docker、kind 和远程执行端。单节点集群仍与这台旧笔记本共用故障边界。Codex 出网时借用 Mac 回环代理的反向转发，单独画在 [Codex 远程开发](docs/21-codex-ssh-remote-development.md) 中。
+Phase 3–5 的连接路径如下。Mac 负责编辑和控制，Ubuntu 承载 Docker、kind 和远程执行端。单节点集群仍与这台旧笔记本共用故障边界。Codex 出网时借用 Mac 回环代理的反向转发，单独画在 [Codex 远程开发](docs/21-codex-ssh-remote-development.md) 中。
 
 ```mermaid
 flowchart LR
@@ -151,6 +155,10 @@ Phase 1 的钟点没有逐条记下。下面保留 2026-10-20 这次记录里，
 
 确认充值完成后，我停止 timer、将暂停标记改名保留，再手动触发认证。日志随后出现登录成功和互联网恢复的记录，外部网站返回 HTTP 200；恢复 timer，并在必要时启动 `tailscaled` 后，Mac SSH 重新连接成功。经过和命令见 [自动认证恢复记录](docs/07-auto-network-auth.md)，网络分层的说明见 [校园网故障案例](docs/04-campus-network.md)。暂停标记最初产生的直接原因仍未完全验证，这次人工恢复也不改变“自动恢复尚未完整实测”的状态。
 
+### 2026-12-14：两台电脑分开以后，再试一次 SSH
+
+09:50 左右，两端连同一热点时，Tailscale 和局域网 SSH 都成功。10:20 左右，小新切回校园 Wi-Fi，Mac 留在热点。旧连接超时退出，systemd 自动重启隧道一次，10:21 跨网登录成功。随后把 Mac 上供 Codex 使用的自动转发切到新别名。详细对照与脱敏配置见[第 22 篇](docs/22-campus-tailscale-and-reverse-ssh.md)。
+
 ## 现在到哪了
 
 Phase 1 的完成线保留在当时：Mac 执行 `ssh xin-server`，进入升级并重启之后的 `dev@xin-server`，核对过内核 `7.0.0-38-generic`。外接电源下合盖，会话保持；校园网检测定时器处于 active。这不是本次重新检查的系统快照。
@@ -181,6 +189,7 @@ Phase 3 已经在 kind 单节点集群里承载多服务应用，运行实验数
 - [x] 一次故障后的服务可用性恢复，重要成果另存 Mac
 - [x] Cursor Remote SSH 开发
 - [x] Codex 远程认证、模型响应与默认沙箱内命令执行
+- [x] 香港跳板回环转发、切网后自动重连、跨网 SSH 和远端 Codex 接口验证
 - [ ] 认证自然过期后的自动恢复完整实测
 - [ ] Docker Hub 不经代理的直接访问
 - [ ] GHCR 的实际镜像拉取
@@ -273,6 +282,17 @@ Cursor Remote SSH 让我从 Mac 打开 Ubuntu 工程，借助 Agent / Grok 读�
 
 换到 Codex 后，又依次遇到 HTTPS 超时、非交互 PATH、残留 app-server、缺少执行组件和默认沙箱启动失败。借 Mac 的回环代理经 SSH 反向转发出网，完成设备授权，再补齐组件和 bubblewrap，最后默认沙箱内的 `pwd`、`ls` 才真正执行成功。架构与分层验收在 [Codex 远程开发](docs/21-codex-ssh-remote-development.md)。
 
+## Phase 6：Mac 和实验室不必共用一个网络
+
+```mermaid
+flowchart LR
+  Lab["Ubuntu · 校园网"] -->|"主动 SSH，申请回环转发"| HK["香港跳板机"]
+  Mac["Mac · 其他网络"] -->|"ProxyJump"| HK
+  HK -.->|"沿反向隧道，交给 Ubuntu 的 sshd"| Lab
+```
+
+终端和桌面端现在都可以选 `xin-via-hk`。小新自己维护到香港的连接，Mac 休眠不影响这条隧道。远端 Codex 借用的代理仍依赖 Mac 在线。两条反向转发的方向、作用和排查顺序见[跨网 SSH 与 Codex](docs/22-campus-tailscale-and-reverse-ssh.md)。
+
 ## 文档
 
 按迁移顺序读，就是上面的故事。按问题跳，用这张表。
@@ -301,7 +321,8 @@ Cursor Remote SSH 让我从 Mac 打开 Ubuntu 工程，借助 Agent / Grok 读�
 | [服务器失联与恢复](docs/19-server-outage-and-recovery.md) | Phase 4：时间线、证据边界、emptyDir 与权限恢复 |
 | [Cursor 远程开发](docs/20-cursor-remote-development.md) | Phase 5：Mac 编辑、Ubuntu 执行与断线排查 |
 | [Codex 远程开发](docs/21-codex-ssh-remote-development.md) | Phase 5：代理、SSH、认证、组件和默认沙箱 |
-| [Roadmap](ROADMAP.md) | Phase 1–5 的验证范围与待办 |
+| [两台电脑都能上网，为什么 SSH 还是超时？](docs/22-campus-tailscale-and-reverse-ssh.md) | Phase 6：Tailscale 失去同步、热点对照、香港跳板与 Codex 自动转发 |
+| [Roadmap](ROADMAP.md) | Phase 1–6 的验证范围与待办 |
 | [安全说明](SECURITY.md) | 脱敏、网络边界、数据与远程执行权限 |
 
 可抄走之前先替换占位符的示例：
@@ -334,6 +355,6 @@ Docker Hub 直连、GHCR 的真实镜像拉取仍待验证；个人 PostgreSQL�
 
 ## 这个仓库会继续更新
 
-Phase 1 的文档停在 Docker 安装之前，那些篇目不再改写成后来已经装了 Docker。Phase 2 用新的文档追加；Phase 3–5 延续这一方式，早期章节中的“尚未开始”仍指各自当时的状态，当前进度看首页和路线图。阶段按主题组织，不给缺少记录的事件补造日期。命令、配置和报错以当时的记录为准。示例和叙述分开：通用路径可以保留，研究目录和数据不公开，BusyBox 二进制不进仓库。
+Phase 1 的文档停在 Docker 安装之前，那些篇目不再改写成后来已经装了 Docker。Phase 2 用新的文档追加；Phase 3–6 延续这一方式，早期章节中的“尚未开始”仍指各自当时的状态，当前进度看首页和路线图。阶段按主题组织，不给缺少记录的事件补造日期。命令、配置和报错以当时的记录为准。示例和叙述分开：通用路径可以保留，研究目录和数据不公开，BusyBox 二进制不进仓库。
 
 有报错需要更正时，直接改对应文档并在提交说明里写清楚。密钥和口令仍然不进 Git。
