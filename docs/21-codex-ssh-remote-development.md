@@ -5,6 +5,12 @@
 
 返回 [项目首页](../README.md)。上一篇：[Cursor 远程开发](20-cursor-remote-development.md)。
 
+## 2026-12-14 连接更新
+
+校园网下原来的 Tailscale 入口出现同步超时。现在我在 Mac 上用 `ssh xin-via-hk` 登录，桌面端可选择 `xin-via-hk` 并重新指定原项目目录。下文保留 10 月的配置和图示。12 月这台机器上的 launchd 已经维护了回环代理，不要手工再启动一条占用同一端口的转发。
+
+[第 22 篇](22-campus-tailscale-and-reverse-ssh.md) 分开记录了登录与代理的实际路径。我在新入口上验证了远程 CLI、默认沙箱、代理 HTTPS 和 app-server 连接。桌面端新对话的端到端验收仍待完成。
+
 ## 安装好应用，只是第一步
 
 我在 Mac 安装并登录 Codex 桌面应用时，服务器上的项目已经存在。目标是继续用 Mac 做控制端，让代码和命令留在 Ubuntu 执行。
